@@ -122,10 +122,23 @@ class TaskTests(ServiceCase):
                 async with session.get(prefix + "/") as page:
                     self.assertIn("任务看板", await page.text())
                     self.assertIn("frame-ancestors 'none'", page.headers["Content-Security-Policy"])
-                for path in ("/assets/app.js", "/assets/app.css"):
+                for path in ("/assets/app.js", "/assets/app.css", "/assets/studio.js"):
                     async with session.get(prefix + path) as asset:
                         self.assertEqual(asset.status, 200)
         asyncio.run(run())
+
+    def test_board_previews_are_bounded_and_follow_task_visibility(self):
+        dispatch = self.step("lead", "create", text="验证" * 120, to="worker")
+        task_id = dispatch["id"]
+        card = self.call("worker", "tasks")["tasks"][0]
+        self.assertEqual(card["description"], "验证" * 90)
+        self.assertFalse(card["has_attachments"])
+        self.step("worker", "claim", task_id)
+        note = self.db.parent / "review.md"
+        note.write_text("done")
+        self.cli("worker", "session", self.project, "task", "submit", str(task_id), "--file", str(note))
+        self.assertTrue(self.call("lead", "tasks")["tasks"][0]["has_attachments"])
+        self.assertEqual(self.call("other", "tasks")["tasks"], [])
 
     def test_legacy_receipts_import_once_and_manual_claim(self):
         root = self.call("lead", "messages", {"text": "旧任务", "to": "worker"})

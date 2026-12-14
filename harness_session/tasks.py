@@ -44,6 +44,7 @@ class TaskBoard:
                 state TEXT NOT NULL, request_hash TEXT
             );
             CREATE INDEX IF NOT EXISTS task_timeline ON task_events(task_id, message_id);
+            CREATE INDEX IF NOT EXISTS task_history ON task_events(task_id);
             CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
         """)
         with self.db:
@@ -126,7 +127,12 @@ class TaskBoard:
         query = """
             SELECT t.id, t.title, t.assignee, t.state, t.latest_id, t.submission_id, t.reworks,
                    d.sender AS creator, d.created_at, m.created_at AS updated_at,
-                   (SELECT COUNT(*) FROM task_events e WHERE e.task_id=t.id) AS event_count
+                   CASE WHEN substr(d.text, 1, length(t.title)) = t.title
+                        THEN substr(d.text, length(t.title) + 2, 180)
+                        ELSE substr(d.text, 1, 180) END AS description,
+                   (SELECT COUNT(*) FROM task_events e WHERE e.task_id=t.id) AS event_count,
+                   EXISTS(SELECT 1 FROM task_events e JOIN project_messages m ON m.id=e.message_id
+                          WHERE e.task_id=t.id AND m.files != '[]') AS has_attachments
             FROM tasks t JOIN project_messages d ON d.id=t.id
             JOIN project_messages m ON m.id=t.latest_id WHERE t.project=?
         """

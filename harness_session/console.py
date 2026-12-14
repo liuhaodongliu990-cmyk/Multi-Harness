@@ -17,7 +17,8 @@ SERVICE = web.AppKey("multi-harness", object)
 
 async def asset(request):
     name = request.match_info.get("asset", "index.html")
-    types = {"index.html": "text/html", "app.css": "text/css", "app.js": "text/javascript"}
+    types = {"index.html": "text/html", "app.css": "text/css", "app.js": "text/javascript",
+             "studio.js": "text/javascript"}
     if name not in types:
         raise Fault(404, "资源不存在")
     raw = files("harness_session").joinpath("web", name).read_bytes()
