@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from harness_session.client import request
 
@@ -15,20 +16,25 @@ SCRIPT = Path(__file__).resolve().parents[1] / "multi_harness.py"
 
 class ServiceCase(unittest.TestCase):
     def setUp(self):
+        local = patch.dict(os.environ, MULTI_HARNESS_CONNECT_HOST="127.0.0.1")
+        local.start()
+        self.addCleanup(local.stop)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.db = Path(folder.name) / "messages.sqlite3"
         self.start_server()
         self.addCleanup(self.stop_server)
 
-    def start_server(self, port=0):
-        self.server = subprocess.Popen([sys.executable, "-B", str(SCRIPT), "serve", "--port", str(port),
-                                        "--db", str(self.db)], stderr=subprocess.PIPE)
-        banner = self.server.stderr.readline()
-        match = re.search(rb"127\.0\.0\.1:(\d+)", banner)
+    def start_server(self, port=0, host=None):
+        args = [sys.executable, "-B", str(SCRIPT), "serve", "--port", str(port), "--db", str(self.db)]
+        if host:
+            args.extend(["--host", host])
+        self.server = subprocess.Popen(args, stderr=subprocess.PIPE)
+        self.banner = self.server.stderr.readline().decode("utf-8")
+        match = re.search(r"http://\S+:(\d+)", self.banner)
         if not match:
             self.stop_server()
-            self.fail(f"Service startup failed: {banner!r}")
+            self.fail(f"Service startup failed: {self.banner!r}")
         self.port = int(match.group(1))
 
     def stop_server(self):

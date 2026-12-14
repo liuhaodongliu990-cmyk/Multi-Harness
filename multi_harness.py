@@ -9,9 +9,9 @@ from urllib.parse import urlencode
 
 from aiohttp import ClientError
 
-from harness_session import DEFAULT_DATABASE, HOST
+from harness_session import DEFAULT_DATABASE, HOST, url_host
 from harness_session.client import (
-    add_identity, add_options, add_sessions, install_skill, output, request, run_session,
+    add_identity, add_options, add_sessions, client_host, install_skill, output, request, run_session,
 )
 from harness_session.here import run_workspace
 from harness_session.server import serve
@@ -23,6 +23,8 @@ def main():
     parser = argparse.ArgumentParser(prog="multi-harness", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     server = commands.add_parser("serve", help="启动本机 HTTP 和 WebSocket 服务")
+    server.add_argument("--host", default=HOST,
+                        help="监听 IP，默认 127.0.0.1。0.0.0.0 监听所有 IPv4 接口，无身份验证，仅限可信网络")
     server.add_argument("--db", type=Path, default=DEFAULT_DATABASE,
                         help="SQLite 文件，默认为 ~/.multi-harness/messages.sqlite3")
     add_options(server)
@@ -45,7 +47,7 @@ def main():
         if args.port is not None and not min_port <= args.port <= 65535:
             parser.error(f"--port 需要在 {min_port} 到 65535 之间")
         if args.command == "serve":
-            serve(args.port, args.db)
+            serve(args.port, args.db, args.host)
             return 0
         if args.command == "here":
             run_workspace(args)
@@ -66,7 +68,7 @@ def main():
     except KeyboardInterrupt:
         return 0 if args.command == "serve" else 130
     except ConnectionRefusedError:
-        parser.exit(1, f"无法连接 {HOST}:{args.port}，请确认 serve 已在这个端口启动。\n")
+        parser.exit(1, f"无法连接 {url_host(client_host())}:{args.port}，请确认 serve 已在这个端口启动。\n")
     except (OSError, ValueError, ClientError, HTTPException, sqlite3.Error) as error:
         parser.exit(1, f"multi-harness: {error}\n")
     return 0

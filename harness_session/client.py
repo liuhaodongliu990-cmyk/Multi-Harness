@@ -8,12 +8,14 @@ import threading
 from contextlib import ExitStack, closing
 from http.client import HTTPConnection
 from importlib.resources import files as package_files
+from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
+import psutil
 from aiohttp import ClientSession, ClientTimeout, WSMsgType
 
-from . import DEFAULT_PORT, HOST, MAX_BODY, Fault, cursor, json_bytes, object_data, tool_name
+from . import DEFAULT_PORT, HOST, MAX_BODY, Fault, cursor, json_bytes, object_data, tool_name, url_host
 from .files import message_key, prepare
 from .tasks import STATES
 
@@ -23,11 +25,26 @@ def output(value):
     sys.stdout.buffer.flush()
 
 
+def client_host():
+    # The CLI stages attachments on the server's filesystem. Keep it on this machine.
+    host = os.getenv("MULTI_HARNESS_CONNECT_HOST") or HOST
+    if host == HOST or host.lower() == "localhost":
+        return HOST
+    address = ip_address(host)
+    if address.is_loopback:
+        return str(address)
+    if not address.is_unspecified:
+        for items in psutil.net_if_addrs().values():
+            if any(a.address.split("%")[0] == str(address) for a in items):
+                return str(address)
+    raise ValueError("MULTI_HARNESS_CONNECT_HOST 需要本机的具体 IP 地址")
+
+
 def request(port, method, path, data=None, wait=0):
     body = json_bytes(data) if data is not None else None
     headers = {"Content-Type": "application/json"} if body is not None else {}
     timeout = None if wait is None else wait + 5
-    with closing(HTTPConnection(HOST, port, timeout=timeout)) as conn:
+    with closing(HTTPConnection(client_host(), port, timeout=timeout)) as conn:
         conn.request(method, path, body=body, headers=headers)
         response = conn.getresponse()
         result = json.loads(response.read())
@@ -100,8 +117,9 @@ async def stdin_to_socket(ws, root, pending, closing_requested):
 
 async def connect(port, path, once, *, listener=None):
     timeout = ClientTimeout(total=None, sock_connect=5)
+    host = url_host(client_host())
     async with ClientSession(timeout=timeout) as client:
-        async with client.ws_connect(f"ws://{HOST}:{port}{path}", heartbeat=30, compress=0) as ws:
+        async with client.ws_connect(f"ws://{host}:{port}{path}", heartbeat=30, compress=0) as ws:
             ready = await ws.receive_json()
             pending = {}
             closing_requested = asyncio.Event()

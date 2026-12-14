@@ -12,6 +12,10 @@ PAGE_SIZE = 100
 MAX_ID = 2**63 - 1
 
 
+def url_host(host):
+    return f"[{host}]" if ":" in host else host
+
+
 class Fault(ValueError):
     def __init__(self, status, message):
         super().__init__(message)

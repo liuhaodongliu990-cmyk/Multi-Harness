@@ -1,4 +1,4 @@
-"""Local-only console assets, change notifications, and attachment transfer."""
+"""Bundled console assets, change notifications, and attachment transfer."""
 
 import asyncio
 import json
@@ -21,10 +21,12 @@ async def asset(request):
     if name not in types:
         raise Fault(404, "资源不存在")
     raw = files("harness_session").joinpath("web", name).read_bytes()
+    # CSP host sources cannot contain a bracketed IPv6 literal. Keep 'self' for that case.
+    websocket = "" if request.host.startswith("[") else f" ws://{request.host}"
     return web.Response(body=raw, content_type=types[name], charset="utf-8", headers={
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
-        "Content-Security-Policy": f"default-src 'self'; connect-src 'self' ws://{request.host}; "
+        "Content-Security-Policy": f"default-src 'self'; connect-src 'self'{websocket}; "
                                    "img-src 'self' blob:; object-src 'none'; "
                                    "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     })

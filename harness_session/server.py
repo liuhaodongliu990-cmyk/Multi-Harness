@@ -6,10 +6,11 @@ import sqlite3
 import sys
 from collections import Counter
 from contextlib import closing, suppress
+from ipaddress import ip_address
 
 from aiohttp import WSMsgType, web
 
-from . import HOST, MAX_BODY, Fault, cursor, object_data, project_name, tool_name
+from . import HOST, MAX_BODY, Fault, cursor, object_data, project_name, tool_name, url_host
 from . import console
 from .store import Store
 
@@ -30,13 +31,17 @@ async def body(request):
 @web.middleware
 async def local_api(request, handler):
     try:
-        port = request.transport.get_extra_info("sockname")[1]
-        hosts = {f"{host}:{port}" for host in (HOST, "localhost")}
+        # A wildcard listener still has a concrete destination IP on each accepted connection.
+        address, port = request.transport.get_extra_info("sockname")[:2]
+        names = {url_host(address)}
+        if ip_address(address).is_loopback:
+            names.add("localhost")
+        hosts = {f"{host}:{port}" for host in names}
         if port == 80:
-            hosts.update((HOST, "localhost"))
+            hosts.update(names)
         origin = request.headers.get("Origin")
         if request.host.lower() not in hosts or (origin and origin.lower() != "http://" + request.host.lower()):
-            raise Fault(403, "只接受本机客户端或同源页面")
+            raise Fault(403, "请通过服务器实际 IP 和端口访问，并使用同源页面")
         return await handler(request)
     except Fault as error:
         status, message = error.status, str(error)
@@ -219,8 +224,10 @@ class Service:
         await asyncio.gather(*(ws.close(code=1001) for ws in list(self.sockets)))
 
 
-def serve(port, database):
-    with socket.create_server((HOST, port)) as sock:
+def serve(port, database, host=HOST):
+    address = ip_address(HOST if host.lower() == "localhost" else host)
+    family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
+    with socket.create_server((str(address), port), family=family) as sock:
         store = Store(database)
         with closing(store.db):
             service = Service(store)
@@ -235,5 +242,7 @@ def serve(port, database):
                 app.router.add_route(method, "/messages", service.legacy)
                 app.router.add_route(method, "/sessions/{project}/{action}", service.session)
             app.on_shutdown.append(service.shutdown)
-            print(f"Multi-Harness http://{HOST}:{sock.getsockname()[1]}  {store.path}", file=sys.stderr, flush=True)
+            bound, port = sock.getsockname()[:2]
+            warning = "" if address.is_loopback else "  警告：未启用身份验证，仅在可信网络通过实际 IP 访问。"
+            print(f"Multi-Harness http://{url_host(bound)}:{port}  {store.path}{warning}", file=sys.stderr, flush=True)
             web.run_app(app, sock=sock, print=None, access_log=None, handler_cancellation=True)

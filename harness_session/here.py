@@ -14,8 +14,8 @@ from urllib.parse import urlencode
 import psutil
 from aiohttp import ClientError, WSServerHandshakeError
 
-from . import DEFAULT_DATABASE, DEFAULT_PORT, HOST, MAX_ID, PAGE_SIZE, Fault, project_name, tool_name
-from .client import connect, endpoint, output, request, run_session
+from . import DEFAULT_DATABASE, DEFAULT_PORT, HOST, MAX_ID, PAGE_SIZE, Fault, project_name, tool_name, url_host
+from .client import client_host, connect, endpoint, output, request, run_session
 from .workspace import instance_identity, workspace_ancestors, workspace_location
 
 
@@ -63,7 +63,6 @@ def remember(db, info, port):
 
 def local_servers():
     """Find local CLI servers, including older installations and serve --port 0."""
-    servers = {}
     for proc in psutil.process_iter(["name"]):
         if not (proc.info["name"] or "").lower().startswith(("python", "multi-harness")):
             continue
@@ -87,15 +86,20 @@ def local_servers():
                 database = Path(proc.cwd()) / database
             connections = getattr(proc, "net_connections", None) or proc.connections
             for sock in connections(kind="tcp"):
-                if sock.status == psutil.CONN_LISTEN and sock.laddr.ip == HOST:
-                    servers[sock.laddr.port] = database.resolve()
-    return servers
+                if sock.status == psutil.CONN_LISTEN:
+                    yield sock.laddr.ip, sock.laddr.port, database.resolve()
+
+
+def reachable_addresses():
+    host = client_host()
+    return (host, "::" if ":" in host else "0.0.0.0")
 
 
 def choose_port(port, route):
     if port is not None:
         return port
-    servers = local_servers()
+    addresses = reachable_addresses()
+    servers = {p: db for addr, p, db in local_servers() if addr in addresses}
     if route:
         previous = route["port"]
         database = Path(route["db_path"])
@@ -115,25 +119,28 @@ def choose_port(port, route):
 def online(port):
     # A read beyond the largest possible ID identifies even a 0.3 server without
     # disclosing the workspace to unrelated services using the default port.
+    host = url_host(client_host())
     try:
         page = request(port, "GET", f"/messages?recipient=multi-harness-probe&after={MAX_ID}")
     except ConnectionRefusedError:
         return False
     except (ValueError, HTTPException) as exc:
-        raise ValueError(f"{HOST}:{port} 未通过 Multi-Harness 服务检查，请核对端口") from exc
+        raise ValueError(f"{host}:{port} 未通过 Multi-Harness 服务检查，请核对端口") from exc
     if page != {"messages": [], "next_after": MAX_ID}:
-        raise ValueError(f"{HOST}:{port} 已被其他服务占用，请核对端口")
+        raise ValueError(f"{host}:{port} 已被其他服务占用，请核对端口")
     return True
 
 
 def restore(port, database):
+    if client_host() != HOST:
+        raise ConnectionError("自定义地址的服务需手动启动，请检查 serve --host 和端口")
     if not database.is_file():
         raise ValueError("找不到原会话数据库，请由负责人先启动 serve 并执行 here create")
-    for active_port, path in local_servers().items():
+    for address, active_port, path in local_servers():
         if path == database:
-            if active_port == port:
+            if active_port == port and address in reachable_addresses():
                 return
-            raise ValueError(f"该会话库已在端口 {active_port} 运行，请核对 --port")
+            raise ValueError(f"该会话库已在 {url_host(address)}:{active_port} 运行，请核对连接地址和 --port")
     script = Path(__file__).resolve().parents[1] / "multi_harness.py"
     proc = subprocess.Popen(
         [sys.executable, "-B", str(script), "serve", "--port", str(port), "--db", str(database)],
@@ -355,7 +362,7 @@ def run_workspace(args):
             database = Path(route["db_path"]) if route and args.port == route["port"] else DEFAULT_DATABASE
             restore(args.port, database)
         if action == "dashboard":
-            url = f"http://{HOST}:{args.port}/"
+            url = f"http://{url_host(client_host())}:{args.port}/"
             try:
                 info = request(args.port, "POST", "/workspace/resolve", data)
                 url += "?" + urlencode({"project": info["project"], "as": info["as"]})
