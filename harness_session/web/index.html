@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Multi-Harness · 协作控制台</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <aside id="side">
+    <div class="brand"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>Multi-Harness</div>
+    <div class="side-label"><span>项目</span><button data-act="new-project" data-icon="plus" aria-label="新建项目" title="新建项目"></button></div>
+    <label class="select-box project-select">
+      <span data-icon="folder"></span>
+      <select id="project" aria-label="切换项目"></select>
+      <span data-icon="chevron"></span>
+    </label>
+    <nav aria-label="项目导航">
+      <button data-nav="tasks" class="active"><span data-icon="board"></span>任务看板</button>
+      <button data-nav="chat"><span data-icon="chat"></span>会话消息</button>
+      <button data-nav="deliveries"><span data-icon="box"></span>交付成果</button>
+    </nav>
+    <div id="team">
+      <div class="side-label">项目成员 <span id="member-count"></span></div>
+      <ul id="members"></ul>
+    </div>
+    <footer><span class="dot" id="network-dot"></span><span id="network">正在连接</span><span id="host"></span></footer>
+  </aside>
+  <div id="scrim" hidden></div>
+  <main>
+    <header>
+      <button data-act="menu" class="icon-button" data-icon="menu" aria-label="项目和导航"></button>
+      <div class="crumb"><span>工作区</span><b>/</b><strong id="project-name"></strong></div>
+      <div class="identity" id="identity" hidden>
+        <label class="select-box">
+          <span id="my-avatar"></span>
+          <select id="actor" aria-label="查看成员视角"></select>
+          <span data-icon="chevron"></span>
+        </label>
+        <button id="join" data-act="join" class="secondary">加入会话</button>
+      </div>
+    </header>
+    <div class="content">
+      <div id="failure" role="alert" hidden></div>
+      <section id="setup" hidden>
+        <span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <h1>创建第一个协作项目</h1>
+        <p>创建项目后，助手可以在本机加入会话、领取任务并交付成果。</p>
+        <button class="primary" data-act="new-project">新建项目</button>
+      </section>
+      <div id="workspace" hidden>
+        <div class="heading">
+          <h1 id="page-title">任务看板</h1>
+          <button class="primary" data-act="dispatch" id="dispatch"><span data-icon="plus"></span>派发任务</button>
+        </div>
+        <div id="board">
+          <div class="filters" id="filters" aria-label="任务状态"></div>
+          <div class="split">
+            <section class="list panel">
+              <div class="search">
+                <span data-icon="search"></span>
+                <input type="search" id="query" placeholder="搜索任务或编号" aria-label="搜索任务或编号">
+              </div>
+              <div id="tasks"></div>
+            </section>
+            <section class="panel detail" id="detail" aria-label="任务详情"></section>
+          </div>
+        </div>
+        <section class="panel conversation" id="conversation" hidden>
+          <div id="chat-log"></div>
+          <form id="compose">
+            <div class="fields">
+              <label>收件人 <select id="recipient"></select></label>
+              <label class="paperclip"><span data-icon="clip"></span>附件<input type="file" id="chat-files" multiple></label>
+              <span class="filenames" id="chat-names"></span>
+            </div>
+            <div class="compose-line">
+              <textarea id="chat-text" rows="2" placeholder="写消息，Ctrl + Enter 发送" aria-label="消息正文"></textarea>
+              <button type="submit" class="primary">发送</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+  <dialog id="dialog">
+    <form id="dialog-form">
+      <div class="modal-title">
+        <h2 id="dialog-title"></h2>
+        <button type="button" class="icon-button" data-act="close" data-icon="x" aria-label="关闭"></button>
+      </div>
+      <div id="dialog-body"></div>
+      <div id="dialog-error" role="alert" hidden></div>
+      <div class="modal-actions">
+        <button type="button" class="secondary" data-act="close">取消</button>
+        <button type="submit" class="primary" id="confirm"></button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

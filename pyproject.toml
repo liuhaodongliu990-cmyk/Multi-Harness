@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multi-harness"
+version = "0.5.0"
+description = "Local project sessions for coding tools over HTTP and WebSocket"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["aiohttp>=3.10,<4", "psutil>=5.9,<8"]
+
+[project.scripts]
+multi-harness = "multi_harness:main"
+
+[tool.setuptools]
+py-modules = ["multi_harness"]
+packages = ["harness_session"]
+
+[tool.setuptools.package-data]
+harness_session = ["skills/multi-harness/SKILL.md", "web/*.html", "web/*.css", "web/*.js"]
